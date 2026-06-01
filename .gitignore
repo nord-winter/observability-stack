@@ -1,0 +1,15 @@
+# Go binaries
+app/observability-stack
+*.exe
+*.test
+*.out
+
+# Docker volumes
+grafana-data/
+prometheus-data/
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+*.swp

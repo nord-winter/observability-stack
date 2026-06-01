@@ -1,0 +1,64 @@
+services:
+  app:
+    build: ./app
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  prometheus:
+    image: prom/prometheus:v2.51.0
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --web.enable-lifecycle
+      - --web.enable-remote-write-receiver
+    depends_on:
+      app:
+        condition: service_healthy
+
+  grafana:
+    image: grafana/grafana:10.4.0
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+
+  k6-load:
+    image: grafana/k6:0.50.0
+    profiles: ["load"]
+    environment:
+      K6_PROMETHEUS_RW_SERVER_URL: http://prometheus:9090/api/v1/write
+      K6_PROMETHEUS_RW_TREND_AS_NATIVE_HISTOGRAM: "true"
+      BASE_URL: http://app:8080
+    volumes:
+      - ./k6:/scripts:ro
+    command: run --out experimental-prometheus-rw /scripts/load_test.js
+    depends_on:
+      - app
+      - prometheus
+
+  k6-smoke:
+    image: grafana/k6:0.50.0
+    profiles: ["smoke"]
+    environment:
+      BASE_URL: http://app:8080
+    volumes:
+      - ./k6:/scripts:ro
+    command: run /scripts/smoke_test.js
+    depends_on:
+      app:
+        condition: service_healthy
